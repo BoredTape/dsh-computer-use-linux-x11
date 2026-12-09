@@ -1,5 +1,5 @@
-url: https://github.com/BoredTape/dsh-cua-linux-x11
-name: BoredTape/dsh-cua-linux-x11
+url: https://github.com/BoredTape/dsh-computer-use-linux-x11
+name: BoredTape/dsh-computer-use-linux-x11
 category: ui
 description:
   en: Linux X11 native Computer Use provider for DeepSeek Harness, using XTest input, window screenshots, and AT-SPI accessibility trees.

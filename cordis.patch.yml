@@ -2,7 +2,7 @@
 # Provider layer id keeps the upstream ui-cua preference service as a dependency.
 - insert:
     - id: cua-linux
-      name: dsh-cua-linux-x11
+      name: dsh-computer-use-linux-x11
       inject: [cuaInputPreference]
       disabled: !!js process.platform !== 'linux'
       config:

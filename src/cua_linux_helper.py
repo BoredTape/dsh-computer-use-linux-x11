@@ -42,6 +42,8 @@ SPECIAL_KEYS = {
     "f10": "F10", "f11": "F11", "f12": "F12", "f13": "F13", "f14": "F14", "f15": "F15", "f16": "F16",
 }
 BUTTONS = {"left": 1, "middle": 2, "right": 3}
+DSH_CURSOR_RGB = (30, 144, 255)
+DSH_CURSOR_SIZE = 24
 
 
 class NativeFailure(Exception):
@@ -111,6 +113,12 @@ class LinuxDesktop:
         self._held_buttons: set[int] = set()
         self._pointer_visible: bool | None = None
         self._apps: dict[str, dict[str, Any]] = {}
+        self._dsh_cursor: Any | None = None
+        self._dsh_cursor_position: tuple[int, int] | None = None
+        self._dsh_cursor_target: tuple[int, int] | None = None
+        self._dsh_cursor_visible = False
+        self._dsh_cursor_gc: Any | None = None
+        self._dsh_cursor_image: Any | None = None
 
     @property
     def d(self):
@@ -432,6 +440,92 @@ class LinuxDesktop:
         xtest.fake_input(self.d, 4 if down else 5, button & 0xff)  # ButtonPress / ButtonRelease
         self.d.sync()
 
+    @staticmethod
+    def _dsh_cursor_pixels() -> Any:
+        from PIL import Image, ImageDraw
+
+        scale = 2
+        size = DSH_CURSOR_SIZE * scale
+        image = Image.new("RGB", (size, size), (0, 0, 0))
+        mask = Image.new("1", (size, size), 0)
+        draw = ImageDraw.Draw(image)
+        mask_draw = ImageDraw.Draw(mask)
+        outline = (255, 255, 255)
+        points = [(4 * scale, 2 * scale), (4 * scale, 19 * scale), (8 * scale, 15 * scale),
+                  (11 * scale, 21 * scale), (14 * scale, 20 * scale), (11 * scale, 14 * scale),
+                  (17 * scale, 14 * scale)]
+        draw.polygon(points, fill=DSH_CURSOR_RGB, outline=outline)
+        draw.line(points + [points[0]], fill=outline, width=scale, joint="curve")
+        mask_draw.polygon(points, fill=1)
+        mask_draw.line(points + [points[0]], fill=1, width=scale, joint="curve")
+        return image, mask
+
+    def _ensure_dsh_cursor(self):
+        if self._dsh_cursor is not None:
+            return self._dsh_cursor
+        try:
+            import Xlib.X
+            from Xlib.ext import shape
+            root = self.d.screen().root
+            win = root.create_window(
+                -DSH_CURSOR_SIZE, -DSH_CURSOR_SIZE, DSH_CURSOR_SIZE * 2, DSH_CURSOR_SIZE * 2, 0,
+                self.d.screen().root_depth, Xlib.X.InputOutput, self.d.screen().root_visual,
+                override_redirect=1, backing_store=Xlib.X.NotUseful,
+            )
+            win.shape_rectangles(shape.SO.Set, shape.SK.Input, 0, 0, 0, [])
+            win.shape_rectangles(shape.SO.Set, shape.SK.Clip, 0, 0, 0, [])
+            self._dsh_cursor_gc = win.create_gc()
+            self._dsh_cursor_image, mask = self._dsh_cursor_pixels()
+            mask_pixmap = root.create_pixmap(mask.width, mask.height, 1)
+            mask_gc = mask_pixmap.create_gc()
+            mask_pixmap.put_pil_image(mask_gc, 0, 0, mask)
+            win.shape_mask(shape.SO.Set, shape.SK.Clip, 0, 0, mask_pixmap)
+            self._dsh_cursor = win
+        except Exception:
+            self._dsh_cursor = None
+        return self._dsh_cursor
+
+    def _draw_dsh_cursor(self, x: int, y: int, visible: bool):
+        win = self._ensure_dsh_cursor()
+        if win is None:
+            return
+        try:
+            if visible:
+                root_geometry = self.d.screen().root.get_geometry()
+                left = max(0, min(int(x) - DSH_CURSOR_SIZE // 2, root_geometry.width - DSH_CURSOR_SIZE * 2))
+                top = max(0, min(int(y) - DSH_CURSOR_SIZE // 2, root_geometry.height - DSH_CURSOR_SIZE * 2))
+                if self._dsh_cursor_gc and self._dsh_cursor_image:
+                    win.put_pil_image(self._dsh_cursor_gc, 0, 0, self._dsh_cursor_image)
+                win.configure(x=left, y=top, stack_mode=1)
+                win.map()
+                win.d.sync()
+            else:
+                win.unmap()
+                win.d.sync()
+        except Exception:
+            pass
+
+    def _set_dsh_cursor(self, x: int, y: int, visible: bool = True):
+        self._dsh_cursor_target = (int(x), int(y))
+        self._dsh_cursor_visible = visible
+        self._draw_dsh_cursor(int(x), int(y), visible)
+
+    def _dsh_cursor_tick(self):
+        while True:
+            time.sleep(0.03)
+            target = self._dsh_cursor_target
+            if target is None or not self._dsh_cursor_visible:
+                continue
+            current = self._dsh_cursor_position or target
+            dx, dy = target[0] - current[0], target[1] - current[1]
+            if dx == 0 and dy == 0:
+                continue
+            step = max(1, int(max(abs(dx), abs(dy)) / 6))
+            x = current[0] + max(-step, min(dx, step))
+            y = current[1] + max(-step, min(dy, step))
+            self._dsh_cursor_position = (x, y)
+            self._draw_dsh_cursor(x, y, True)
+
     def _mouse_move(self, x: int, y: int) -> None:
         from Xlib.ext import xtest
         root = self.d.screen().root
@@ -455,6 +549,8 @@ class LinuxDesktop:
         return self.find_window(params["windowId"])
 
     def _activate(self, window: Window) -> None:
+        self._dsh_cursor_target = None
+        self._draw_dsh_cursor(0, 0, False)
         self._wmctrl("-i", "-a", f"0x{window.xid:x}")
         time.sleep(0.08)
 
@@ -560,7 +656,7 @@ class LinuxDesktop:
             # Accessibility action unavailable: send a real click at the element center.
             if element.width and element.height and element.width <= 10000 and element.height <= 10000:
                 self.activation_guard()
-                self._mouse_move(element.x + element.width // 2, element.y + element.height // 2)
+                self._set_dsh_cursor(element.x + element.width // 2, element.y + element.height // 2, True)
                 self._fake_button(1, True)
                 self._fake_button(1, False)
                 return {"dispatched": True}
@@ -590,15 +686,15 @@ class LinuxDesktop:
             window = self._target_window(p)
             x, y = self._resolve_coordinates(p, window)
             self.activation_guard()
-            self._mouse_move(x, y)
-            return {"dispatched": True, "hoverRoute": "system-pointer", "systemPointerMoved": True}
+            self._set_dsh_cursor(x, y, True)
+            return {"dispatched": True, "hoverRoute": "accessibility", "virtualCursor": True, "systemPointerMoved": False}
         if method == "click":
             window = self._target_window(p)
             x, y = self._resolve_coordinates(p, window)
             button = BUTTONS.get(p.get("mouseButton", "left"), 1)
             self.activation_guard()
             self._activate(window)
-            self._mouse_move(x, y)
+            self._set_dsh_cursor(x, y, True)
             hold_ms = int(p.get("holdMs", 0))
             count = int(p.get("clickCount", 1))
             for _ in range(count):
@@ -673,7 +769,7 @@ class LinuxDesktop:
             window = self._target_window(p)
             x, y = self._resolve_coordinates(p, window)
             self._activate(window)
-            self._mouse_move(x, y)
+            self._set_dsh_cursor(x, y, True)
             lines = int(p.get("deltaLinesY", 0))
             button = 4 if lines > 0 else 5
             for _ in range(min(abs(lines), 10)):
@@ -686,13 +782,13 @@ class LinuxDesktop:
             x2, y2 = self._resolve_coordinates({"x": p["toX"], "y": p["toY"], "relative": p.get("relative")}, window)
             self.activation_guard()
             self._activate(window)
-            self._mouse_move(x1, y1)
+            self._set_dsh_cursor(x1, y1, True)
             button = BUTTONS.get(p.get("mouseButton", "left"), 1)
             self._fake_button(button, True)
             steps = int(p.get("steps", 10))
             for step in range(1, steps + 1):
                 ratio = step / steps
-                self._mouse_move(int(x1 + (x2 - x1) * ratio), int(y1 + (y2 - y1) * ratio))
+                self._set_dsh_cursor(int(x1 + (x2 - x1) * ratio), int(y1 + (y2 - y1) * ratio), True)
                 time.sleep(min(int(p.get("durationMs", 300)), 5000) / 1000 / max(steps, 1))
             self._fake_button(button, False)
             return {"dispatched": True}
@@ -715,6 +811,8 @@ class LinuxDesktop:
             for button in list(self._held_buttons):
                 self._fake_button(button, False)
             self._held_buttons.clear()
+            self._dsh_cursor_target = None
+            self._draw_dsh_cursor(0, 0, False)
             return {"released": True}
         raise NativeFailure("INVALID_ARGUMENT", f"Unsupported method {method}")
 
@@ -735,6 +833,7 @@ def pyatspi_state_names(state_set: Any) -> list[str]:
 def main() -> None:
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     desktop = LinuxDesktop()
+    threading.Thread(target=desktop._dsh_cursor_tick, daemon=True).start()
     stdout = sys.stdout
     for line in sys.stdin:
         line = line.strip()
@@ -747,6 +846,10 @@ def main() -> None:
             stdout.flush()
             continue
         if message.get("type") == "close":
+            try:
+                desktop._set_dsh_cursor(0, 0, False)
+            except Exception:
+                pass
             stdout.write(json.dumps({"type": "closed"}) + "\n")
             stdout.flush()
             break

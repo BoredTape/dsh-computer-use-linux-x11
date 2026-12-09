@@ -3,17 +3,17 @@
   "title": { "en": "Linux CUA provider", "zh": "Linux Computer Use 提供器" },
   "plugins": [
     {
-      "name": "dsh-cua-linux-x11",
+      "name": "dsh-computer-use-linux-x11",
       "title": { "en": "DSH Linux X11 CUA", "zh": "DSH Linux X11 CUA" },
       "description": { "en": "Linux X11 native Computer Use provider for DeepSeek Harness.", "zh": "DeepSeek Harness 的 Linux X11 原生 Computer Use 提供器。" },
       "author": "vclass",
-      "homepage": "https://github.com/BoredTape/dsh-cua-linux-x11#readme",
-      "repository": { "url": "https://github.com/BoredTape/dsh-cua-linux-x11" },
+      "homepage": "https://github.com/BoredTape/dsh-computer-use-linux-x11#readme",
+      "repository": { "url": "https://github.com/BoredTape/dsh-computer-use-linux-x11" },
       "versions": [
         {
           "version": "0.1.0",
           "publishTimestamp": 0,
-          "source": { "type": "git", "url": "https://github.com/BoredTape/dsh-cua-linux-x11", "commit": "<40-hex-commit-sha>" },
+          "source": { "type": "git", "url": "https://github.com/BoredTape/dsh-computer-use-linux-x11", "commit": "<40-hex-commit-sha>" },
           "engines": { "dsh": ">=0.2.3-alpha.4 <0.3.0-0" }
         }
       ]

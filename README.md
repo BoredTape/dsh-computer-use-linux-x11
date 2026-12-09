@@ -1,8 +1,8 @@
-# dsh-cua-linux-x11
+# dsh-computer-use-linux-x11
 
 Linux X11 native Computer Use provider for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It runs a local Python helper that speaks the DSH native JSONL protocol over piped stdio, using X11/XTest for simulated input, window screenshots, and AT-SPI for accessibility trees where available.
 
-> Experimental: system input can interrupt your own mouse and keyboard. Prefer accessibility actions; review DSH's Computer Use permissions before enabling system input.
+> Experimental: DSH uses a separate blue virtual cursor and does not move your real system pointer, but simulated clicks and keystrokes still act on the target window. Avoid using your own mouse and keyboard while an action runs. Prefer accessibility actions and approve the target app in DSH Computer Use permissions.
 
 ## Requirements
 
@@ -12,14 +12,17 @@ Linux X11 native Computer Use provider for [DeepSeek Harness](https://github.com
 - `wmctrl`
 - Some Linux distributions package `pyatspi` under GPL-3.0-or-later; check the package license if you redistribute it with this plugin.
 - AT-SPI (`pyatspi`) is optional and improves element-level observation
+- Pillow (`python3 -m pip install pillow`) and the X11 Shape extension are needed for the virtual cursor overlay; input still works without them, but the overlay may be invisible
 
 ## Install from source
 
 ```sh
-dsh plugin --profile web add github:BoredTape/dsh-cua-linux-x11
+dsh plugin --profile web add github:BoredTape/dsh-computer-use-linux-x11
 ```
 
-Then enable/reload the plugin in DSH. The bundle patch inserts a `cua-linux` provider layer, gated off automatically on non-Linux hosts. Configuration fields are shared CUA fields plus `helperPath`, `timeoutMs`, `connectTimeoutMs`, `screenshotTimeoutMs`, `axTimeoutMs`, `graceMs`, and `textEventIntervalMs`.
+Then enable/reload the plugin in DSH. The bundle patch inserts a `cua-linux` provider layer, gated off automatically on non-Linux hosts. On the first observation or input for an app, approve the DSH Computer Use permission prompt (session-scoped or persistent); the Linux helper has no system permission dialog. Configuration fields are shared CUA fields plus `helperPath`, `timeoutMs`, `connectTimeoutMs`, `screenshotTimeoutMs`, `axTimeoutMs`, `graceMs`, and `textEventIntervalMs`.
+
+DSH mouse moves are shown with a separate blue virtual overlay cursor and do not move the real X11 pointer; clicks and keys still go to the target window, so avoid using your own input devices while an action runs.
 
 ## Local verification
 

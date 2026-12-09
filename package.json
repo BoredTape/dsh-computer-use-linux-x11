@@ -1,5 +1,5 @@
 {
-  "name": "dsh-cua-linux-x11",
+  "name": "dsh-computer-use-linux-x11",
   "version": "0.1.0",
   "description": "Linux X11/AT-SPI native Computer Use provider for DeepSeek Harness.",
   "license": "MIT",
