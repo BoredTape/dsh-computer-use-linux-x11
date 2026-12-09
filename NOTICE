@@ -1,0 +1,14 @@
+dsh-cua-linux-x11
+Copyright (c) 2026 vclass
+
+This project includes adaptations of source code from DeepSeek Harness
+(https://github.com/deepseek-ai/deepseek-harness), licensed under the MIT
+License, Copyright (c) 2026 DeepSeek.
+
+Specifically:
+- src/guidance.ts adapts COMMON_GUIDANCE and PLATFORM_INPUT_NOTES handling
+  from packages/experimental/cua/src/guidance.ts.
+- The provider interface usage follows @deepseek-ai/dsh-cua and
+  @deepseek-ai/dsh-subprocess.
+
+The upstream MIT license text is reproduced in THIRD_PARTY_LICENSES.md.

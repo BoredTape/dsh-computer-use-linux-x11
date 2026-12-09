@@ -1,0 +1,49 @@
+{
+  "name": "dsh-cua-linux-x11",
+  "version": "0.1.0",
+  "description": "Linux X11/AT-SPI native Computer Use provider for DeepSeek Harness.",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./src/index.ts": "./src/index.ts",
+    "./src/guidance.ts": "./src/guidance.ts",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "README.zh.md",
+    "cordis.patch.yml",
+    "lib/",
+    "src/"
+  ],
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-cua": "0.2.3-alpha.4",
+    "@deepseek-ai/schemastery": "3.20.0-alpha.3"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.2.0-alpha.3",
+    "@deepseek-ai/dsh-subprocess": "0.2.3-alpha.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "linux"
+      ]
+    }
+  }
+}

@@ -1,0 +1,6 @@
+url: https://github.com/BoredTape/dsh-cua-linux-x11
+name: BoredTape/dsh-cua-linux-x11
+category: ui
+description:
+  en: Linux X11 native Computer Use provider for DeepSeek Harness, using XTest input, window screenshots, and AT-SPI accessibility trees.
+  zh: DeepSeek Harness 的 Linux X11 原生 Computer Use 提供器，支持 XTest 输入、窗口截图与 AT-SPI 无障碍树。
