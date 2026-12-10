@@ -505,10 +505,26 @@ class LinuxDesktop:
         except Exception:
             pass
 
-    def _set_dsh_cursor(self, x: int, y: int, visible: bool = True):
-        self._dsh_cursor_target = (int(x), int(y))
+    def _set_dsh_cursor(self, x: int, y: int, visible: bool = True, move_pointer: bool = False):
+        x, y = int(x), int(y)
+        if move_pointer:
+            try:
+                self._pointer_origin = self.pointer()
+                self._mouse_move(x, y)
+            except Exception:
+                self._pointer_origin = None
+        self._dsh_cursor_target = (x, y)
         self._dsh_cursor_visible = visible
-        self._draw_dsh_cursor(int(x), int(y), visible)
+        self._draw_dsh_cursor(x, y, visible)
+
+    def _restore_pointer(self) -> None:
+        origin = getattr(self, "_pointer_origin", None)
+        if origin is not None:
+            try:
+                self._mouse_move(*origin)
+            except Exception:
+                pass
+            self._pointer_origin = None
 
     def _dsh_cursor_tick(self):
         while True:
@@ -656,9 +672,12 @@ class LinuxDesktop:
             # Accessibility action unavailable: send a real click at the element center.
             if element.width and element.height and element.width <= 10000 and element.height <= 10000:
                 self.activation_guard()
-                self._set_dsh_cursor(element.x + element.width // 2, element.y + element.height // 2, True)
-                self._fake_button(1, True)
-                self._fake_button(1, False)
+                self._set_dsh_cursor(element.x + element.width // 2, element.y + element.height // 2, True, move_pointer=True)
+                try:
+                    self._fake_button(1, True)
+                    self._fake_button(1, False)
+                finally:
+                    self._restore_pointer()
                 return {"dispatched": True}
             raise NativeFailure("ACTION_UNAVAILABLE", f"Action {action} is not available for this element")
         if method == "setValue":
@@ -694,7 +713,7 @@ class LinuxDesktop:
             button = BUTTONS.get(p.get("mouseButton", "left"), 1)
             self.activation_guard()
             self._activate(window)
-            self._set_dsh_cursor(x, y, True)
+            self._set_dsh_cursor(x, y, True, move_pointer=True)
             hold_ms = int(p.get("holdMs", 0))
             count = int(p.get("clickCount", 1))
             for _ in range(count):
@@ -702,6 +721,7 @@ class LinuxDesktop:
                 if hold_ms:
                     time.sleep(min(hold_ms, 5000) / 1000)
                 self._fake_button(button, False)
+            self._restore_pointer()
             return {"dispatched": True}
         if method == "typeText":
             window = self._target_window(p)
@@ -769,12 +789,13 @@ class LinuxDesktop:
             window = self._target_window(p)
             x, y = self._resolve_coordinates(p, window)
             self._activate(window)
-            self._set_dsh_cursor(x, y, True)
+            self._set_dsh_cursor(x, y, True, move_pointer=True)
             lines = int(p.get("deltaLinesY", 0))
             button = 4 if lines > 0 else 5
             for _ in range(min(abs(lines), 10)):
                 self._fake_button(button, True)
                 self._fake_button(button, False)
+            self._restore_pointer()
             return {"dispatched": True}
         if method == "drag":
             window = self._target_window(p)
@@ -782,15 +803,16 @@ class LinuxDesktop:
             x2, y2 = self._resolve_coordinates({"x": p["toX"], "y": p["toY"], "relative": p.get("relative")}, window)
             self.activation_guard()
             self._activate(window)
-            self._set_dsh_cursor(x1, y1, True)
+            self._set_dsh_cursor(x1, y1, True, move_pointer=True)
             button = BUTTONS.get(p.get("mouseButton", "left"), 1)
             self._fake_button(button, True)
             steps = int(p.get("steps", 10))
             for step in range(1, steps + 1):
                 ratio = step / steps
-                self._set_dsh_cursor(int(x1 + (x2 - x1) * ratio), int(y1 + (y2 - y1) * ratio), True)
+                self._set_dsh_cursor(int(x1 + (x2 - x1) * ratio), int(y1 + (y2 - y1) * ratio), True, move_pointer=True)
                 time.sleep(min(int(p.get("durationMs", 300)), 5000) / 1000 / max(steps, 1))
             self._fake_button(button, False)
+            self._restore_pointer()
             return {"dispatched": True}
         if method == "permissionStatus":
             return {"platform": "linux", "accessibility": True, "screenRecording": True,
