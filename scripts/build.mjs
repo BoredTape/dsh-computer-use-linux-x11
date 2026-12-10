@@ -13,6 +13,7 @@ for (const entry of readdirSync(source)) {
     readFileSync(join(source, entry), 'utf8'),
     { mode: 'strip', sourceUrl: join(source, entry) },
   )
-  writeFileSync(join(out, basename(entry, '.ts') + '.js'), code)
+  const emitted = code.replace(/(from\s+['"]\.\/[^'"]+)\.ts(['"])/g, '$1.js$2')
+  writeFileSync(join(out, basename(entry, '.ts') + '.js'), emitted)
 }
 copyFileSync(join(source, 'cua_linux_helper.py'), join(out, 'cua_linux_helper.py'))
