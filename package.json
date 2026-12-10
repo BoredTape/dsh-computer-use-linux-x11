@@ -1,6 +1,6 @@
 {
   "name": "dsh-computer-use-linux-x11",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Linux X11/AT-SPI native Computer Use provider for DeepSeek Harness.",
   "license": "MIT",
   "type": "module",
@@ -28,7 +28,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "smoke": "npm run build && node scripts/smoke.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "test:cursor-cleanup": "node scripts/verify-cursor-cleanup.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh-cua": "0.2.3-alpha.4",

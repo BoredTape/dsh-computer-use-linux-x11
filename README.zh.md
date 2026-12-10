@@ -37,9 +37,12 @@ dsh plugin --profile web add github:BoredTape/dsh-computer-use-linux-x11
 ```sh
 npm install
 npm run smoke
+npm run test:cursor-cleanup
 ```
 
 smoke 会启动 helper，调用 `getCapabilities` 与 `listApps`，并断言平台为 `linux`。
+
+`test:cursor-cleanup` 会验证蓝色虚拟光标的清理：模拟一次鼠标移动后出现光标，然后向 helper 发送 `SIGTERM`，确认覆盖窗口没有残留在桌面上。该测试需要可用的 X11 会话（`DISPLAY` 与 `XAUTHORITY`）。虚拟光标最多停留 30 秒；即使任务被中途打断，光标也会自动隐藏，helper 退出时会再次清理。
 
 ## 布局
 

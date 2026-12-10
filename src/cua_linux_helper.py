@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import atexit
 import base64
 import hashlib
 import io
@@ -44,6 +45,7 @@ SPECIAL_KEYS = {
 BUTTONS = {"left": 1, "middle": 2, "right": 3}
 DSH_CURSOR_RGB = (30, 144, 255)
 DSH_CURSOR_SIZE = 24
+DSH_CURSOR_IDLE_SECONDS = 30.0
 
 
 class NativeFailure(Exception):
@@ -119,6 +121,7 @@ class LinuxDesktop:
         self._dsh_cursor_visible = False
         self._dsh_cursor_gc: Any | None = None
         self._dsh_cursor_image: Any | None = None
+        self._dsh_cursor_shown_at = 0.0
 
     @property
     def d(self):
@@ -474,6 +477,8 @@ class LinuxDesktop:
             )
             win.shape_rectangles(shape.SO.Set, shape.SK.Input, 0, 0, 0, [])
             win.shape_rectangles(shape.SO.Set, shape.SK.Clip, 0, 0, 0, [])
+            from Xlib import Xatom
+            win.change_property(Xatom.WM_NAME, Xatom.STRING, 8, b"DSH_VIRTUAL_CURSOR")
             self._dsh_cursor_gc = win.create_gc()
             self._dsh_cursor_image, mask = self._dsh_cursor_pixels()
             mask_pixmap = root.create_pixmap(mask.width, mask.height, 1)
@@ -498,10 +503,10 @@ class LinuxDesktop:
                     win.put_pil_image(self._dsh_cursor_gc, 0, 0, self._dsh_cursor_image)
                 win.configure(x=left, y=top, stack_mode=1)
                 win.map()
-                win.d.sync()
+                self.d.sync()
             else:
                 win.unmap()
-                win.d.sync()
+                self.d.sync()
         except Exception:
             pass
 
@@ -515,6 +520,7 @@ class LinuxDesktop:
                 self._pointer_origin = None
         self._dsh_cursor_target = (x, y)
         self._dsh_cursor_visible = visible
+        self._dsh_cursor_shown_at = time.monotonic() if visible else 0.0
         self._draw_dsh_cursor(x, y, visible)
 
     def _restore_pointer(self) -> None:
@@ -526,11 +532,39 @@ class LinuxDesktop:
                 pass
             self._pointer_origin = None
 
+    def cleanup(self) -> None:
+        """Best-effort teardown of transient desktop state. Safe to call repeatedly."""
+        self._dsh_cursor_target = None
+        self._dsh_cursor_visible = False
+        try:
+            self._restore_pointer()
+        except Exception:
+            pass
+        try:
+            self._draw_dsh_cursor(0, 0, False)
+        except Exception:
+            pass
+        win = self._dsh_cursor
+        if win is not None:
+            try:
+                win.destroy()
+                self.d.sync()
+            except Exception:
+                pass
+            self._dsh_cursor = None
+            self._dsh_cursor_gc = None
+            self._dsh_cursor_image = None
+
     def _dsh_cursor_tick(self):
         while True:
             time.sleep(0.03)
             target = self._dsh_cursor_target
             if target is None or not self._dsh_cursor_visible:
+                continue
+            if time.monotonic() - self._dsh_cursor_shown_at > DSH_CURSOR_IDLE_SECONDS:
+                self._dsh_cursor_visible = False
+                self._dsh_cursor_target = None
+                self._draw_dsh_cursor(0, 0, False)
                 continue
             current = self._dsh_cursor_position or target
             dx, dy = target[0] - current[0], target[1] - current[1]
@@ -855,9 +889,24 @@ def pyatspi_state_names(state_set: Any) -> list[str]:
 def main() -> None:
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     desktop = LinuxDesktop()
+    atexit.register(desktop.cleanup)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        def _exit(signum, _frame, _desktop=desktop):
+            try:
+                _desktop.cleanup()
+            finally:
+                raise SystemExit(128 + int(signum))
+        signal.signal(sig, _exit)
     threading.Thread(target=desktop._dsh_cursor_tick, daemon=True).start()
     stdout = sys.stdout
-    for line in sys.stdin:
+    lines = iter(sys.stdin.readline, "")
+    while True:
+        try:
+            line = next(lines)
+        except StopIteration:
+            break
+        if not line:
+            break
         line = line.strip()
         if not line:
             continue
@@ -887,6 +936,7 @@ def main() -> None:
             frame = {"id": message_id, "error": {"code": "NATIVE_ERROR", "message": f"{type(exc).__name__}: {exc}"}}
         stdout.write(json.dumps(frame, ensure_ascii=False, separators=(",", ":")) + "\n")
         stdout.flush()
+    desktop.cleanup()
 
 
 if __name__ == "__main__":
